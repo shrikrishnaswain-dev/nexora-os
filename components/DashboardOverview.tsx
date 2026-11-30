@@ -89,8 +89,7 @@ export function DashboardOverview() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = 
-exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `nexora-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setBackupNotice("Backup downloaded successfully.");
@@ -139,8 +138,7 @@ exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <Link href="/welcome" className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors">Landing Page</Link>
-<button
+          <Link href="/welcome" className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors">Landing Page</Link>`n          <button
             type="button"
             onClick={handleExportBackup}
             className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
@@ -161,8 +159,7 @@ exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
             onChange={handleImportBackup}
             className="hidden"
           />
-          {isFiltering && (
-            <button
+          {isFiltering && (<button
               type="button"
               onClick={() => setSearchQuery("")}
               className="rounded-full px-3 py-1.5 text-xs font-medium text-sky-200 bg-sky-400/15 border border-sky-300/25 hover:bg-sky-400/25 transition-colors"
@@ -291,8 +288,8 @@ exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
                   {mod.slug === "nova-ai"
                     ? `${stats.novaMessages} saved messages`
                     : mod.slug === "life"
-                    ? `${stats.pendingTasks} pending Ãƒâ€š· ${stats.habitsDone}/${stats.totalHabits} habits`
-                    : `${stats.masteredCards}/${stats.totalCards} mastered Ãƒâ€š· ${stats.studyMinutes}m`}
+                    ? `${stats.pendingTasks} pending · ${stats.habitsDone}/${stats.totalHabits} habits`
+                    : `${stats.masteredCards}/${stats.totalCards} mastered · ${stats.studyMinutes}m`}
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-medium text-slate-200 group-hover:text-white transition-colors">
                   Open
@@ -310,8 +307,7 @@ exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
           <p className="text-sm text-slate-400">
             Try searching for NOVA AI, LIFE, or MINDX.
           </p>
-          <div className="pt-1">
-            <button
+          <div className="pt-1"><button
               type="button"
               onClick={() => setSearchQuery("")}
               className="rounded-full px-4 py-2 text-xs font-medium glass-pill text-white hover:bg-white/[0.1] transition-colors"

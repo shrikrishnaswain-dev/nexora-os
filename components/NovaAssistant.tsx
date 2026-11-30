@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState, type FormEvent } from "react";
 
 interface ChatMessage {
@@ -11,7 +9,10 @@ interface ChatMessage {
   actionBadge?: string;
 }
 
+type EngineProvider = "ollama" | "groq" | "gemini";
+
 const STORAGE_KEY = "nexora.nova.chat.v1";
+const ENGINE_SETTINGS_KEY = "nexora.nova.engine.v1";
 
 function executeWorkspaceActions(replyText: string): { cleanReply: string; badges: string[] } {
   const badges: string[] = [];
@@ -109,11 +110,18 @@ function buildLiveWorkspaceContext(): string {
     const cards = Array.isArray(mindx.cards) ? mindx.cards : [];
     const sessions = Array.isArray(mindx.sessions) ? mindx.sessions : [];
 
-    const pendingTasks = tasks.filter((t: { done?: boolean }) => !t.done).map((t: { title: string; reminder?: string }) => t.reminder ? `${t.title} (${t.reminder})` : t.title);
-    const pendingHabits = habits.filter((h: { doneToday?: boolean }) => !h.doneToday).map((h: { title: string; streak?: number }) => `${h.title} [streak: ${h.streak || 0}]`);
+    const pendingTasks = tasks
+      .filter((t: { done?: boolean }) => !t.done)
+      .map((t: { title: string; reminder?: string }) => (t.reminder ? `${t.title} (${t.reminder})` : t.title));
+    const pendingHabits = habits
+      .filter((h: { doneToday?: boolean }) => !h.doneToday)
+      .map((h: { title: string; streak?: number }) => `${h.title} [streak: ${h.streak || 0}]`);
     const activeGoals = goals.map((g: { title: string; progress?: number }) => `${g.title}: ${g.progress || 0}%`);
     const recentNotes = notes.slice(0, 3).map((n: { title: string; body: string }) => `${n.title}: ${n.body}`);
-    const unmasteredCards = cards.filter((c: { mastered?: boolean }) => !c.mastered).slice(0, 6).map((c: { deck: string; front: string; back: string }) => `[${c.deck}] Q: ${c.front} | A: ${c.back}`);
+    const unmasteredCards = cards
+      .filter((c: { mastered?: boolean }) => !c.mastered)
+      .slice(0, 6)
+      .map((c: { deck: string; front: string; back: string }) => `[${c.deck}] Q: ${c.front} | A: ${c.back}`);
     const totalStudyMins = sessions.reduce((acc: number, s: { minutes?: number }) => acc + (s.minutes || 0), 0);
 
     return [
@@ -192,6 +200,9 @@ export function NovaAssistant() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncContext, setSyncContext] = useState(true);
+  const [provider, setProvider] = useState<EngineProvider>("ollama");
+  const [apiKey, setApiKey] = useState("");
+  const [showKeyPanel, setShowKeyPanel] = useState(false);
   const [engineStatus, setEngineStatus] = useState<{ online: boolean; models: string[] }>({
     online: false,
     models: [],
@@ -205,7 +216,7 @@ export function NovaAssistant() {
       const data = await res.json();
       const models = Array.isArray(data.models) ? data.models : [];
       setEngineStatus({ online: Boolean(data.online), models });
-      if (models.length > 0 && !models.includes(selectedModel)) {
+      if (provider === "ollama" && models.length > 0 && !models.includes(selectedModel)) {
         setSelectedModel(models[0]);
       }
     } catch {
@@ -220,6 +231,15 @@ export function NovaAssistant() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) setMessages(parsed);
       }
+      const savedEngine = localStorage.getItem(ENGINE_SETTINGS_KEY);
+      if (savedEngine) {
+        const cfg = JSON.parse(savedEngine);
+        if (cfg.provider === "groq" || cfg.provider === "gemini" || cfg.provider === "ollama") {
+          setProvider(cfg.provider);
+        }
+        if (typeof cfg.apiKey === "string") setApiKey(cfg.apiKey);
+        if (typeof cfg.selectedModel === "string" && cfg.selectedModel) setSelectedModel(cfg.selectedModel);
+      }
     } catch {}
     checkEngine();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -230,6 +250,30 @@ export function NovaAssistant() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch {}
   }, [messages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        ENGINE_SETTINGS_KEY,
+        JSON.stringify({ provider, apiKey, selectedModel })
+      );
+    } catch {}
+  }, [provider, apiKey, selectedModel]);
+
+  function handleProviderChange(next: EngineProvider) {
+    setProvider(next);
+    setStatusNotice(null);
+    if (next === "groq") {
+      setSelectedModel("llama-3.3-70b-versatile");
+      if (!apiKey) setShowKeyPanel(true);
+    } else if (next === "gemini") {
+      setSelectedModel("gemini-2.5-flash");
+      if (!apiKey) setShowKeyPanel(true);
+    } else {
+      setSelectedModel(engineStatus.models[0] || "llama3.2");
+      setShowKeyPanel(false);
+    }
+  }
 
   async function sendPrompt(text: string) {
     const trimmed = text.trim();
@@ -269,6 +313,8 @@ export function NovaAssistant() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          provider,
+          apiKey,
           model: selectedModel,
           systemPrompt: syncContext ? buildLiveWorkspaceContext() : undefined,
           messages: nextHistory.slice(-12).map((m) => ({ role: m.role, content: m.content })),
@@ -277,7 +323,7 @@ export function NovaAssistant() {
 
       const data = await res.json();
       if (!res.ok) {
-        if (data.offline) {
+        if (data.offline && provider === "ollama") {
           setEngineStatus({ online: false, models: [] });
           const fallbackMsg: ChatMessage = {
             id: String(Date.now() + 1),
@@ -289,7 +335,7 @@ export function NovaAssistant() {
           setMessages([...nextHistory, fallbackMsg]);
           return;
         }
-        setStatusNotice(data.error || "Local AI engine returned an error.");
+        setStatusNotice(data.error || "AI engine returned an error.");
         return;
       }
 
@@ -324,82 +370,178 @@ export function NovaAssistant() {
     sendPrompt(prompt);
   }
 
+  const isCloudReady = (provider === "groq" || provider === "gemini") && apiKey.trim().length > 0;
+  const isEngineReady = provider === "ollama" ? engineStatus.online : isCloudReady;
+
   return (
     <div className="space-y-4">
-      <div className="glass-surface rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={[
-              "h-2.5 w-2.5 rounded-full",
-              engineStatus.online
-                ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]"
-                : "bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.6)]",
-            ].join(" ")}
-          />
-          <span className="text-xs text-slate-200 font-medium">
-            {engineStatus.online
-              ? `Local Ollama Online (${engineStatus.models.length} models)`
-              : "Built-in Workspace Mode Active (Ollama Offline)"}
-          </span>
-        </div>
+      <div className="glass-surface rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={[
+                "h-2.5 w-2.5 rounded-full",
+                isEngineReady
+                  ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]"
+                  : "bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.6)]",
+              ].join(" ")}
+            />
+            <span className="text-xs text-slate-200 font-medium">
+              {provider === "ollama"
+                ? engineStatus.online
+                  ? `Local Ollama Online (${engineStatus.models.length} models)`
+                  : "Built-in Workspace Mode (Ollama Offline)"
+                : isCloudReady
+                ? `${provider === "groq" ? "Cloud Groq" : "Cloud Gemini"} Ready`
+                : `${provider === "groq" ? "Cloud Groq" : "Cloud Gemini"} (Add API Key)`}
+            </span>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSyncContext((v) => !v)}
-            className={[
-              "rounded-lg px-2.5 py-1 text-xs border transition-colors",
-              syncContext
-                ? "border-violet-400/40 bg-violet-500/15 text-violet-200"
-                : "glass-pill text-slate-400",
-            ].join(" ")}
-          >
-            {syncContext ? "Workspace Context: ON" : "Workspace Context: OFF"}
-          </button>
-
-          {engineStatus.models.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
             <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              aria-label="Select local model"
+              value={provider}
+              onChange={(e) => handleProviderChange(e.target.value as EngineProvider)}
+              aria-label="Select AI Provider"
               className="rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
             >
-              {engineStatus.models.map((m) => (
-                <option key={m} value={m} className="bg-[#080B18]">
-                  {m}
-                </option>
-              ))}
+              <option value="ollama" className="bg-[#080B18]">
+                Local Ollama
+              </option>
+              <option value="groq" className="bg-[#080B18]">
+                Cloud Groq (Free)
+              </option>
+              <option value="gemini" className="bg-[#080B18]">
+                Cloud Gemini (Free)
+              </option>
             </select>
-          ) : (
-            <input
-              type="text"
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              aria-label="Model name"
-              placeholder="llama3.2"
-              className="w-32 rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
-            />
-          )}
-          <button
-            type="button"
-            onClick={checkEngine}
-            className="rounded-lg glass-pill px-2.5 py-1 text-xs text-slate-300 hover:text-white transition-colors"
-          >
-            Recheck
-          </button>
-          {messages.length > 0 && (
+
+            {provider !== "ollama" && (
+              <button
+                type="button"
+                onClick={() => setShowKeyPanel((v) => !v)}
+                className={[
+                  "rounded-lg px-2.5 py-1 text-xs border transition-colors",
+                  apiKey.trim()
+                    ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                    : "border-amber-400/40 bg-amber-500/15 text-amber-200",
+                ].join(" ")}
+              >
+                {apiKey.trim() ? "API Key Saved" : "Set API Key"}
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => {
-                setMessages([]);
-                setStatusNotice(null);
-              }}
-              className="rounded-lg glass-pill px-2.5 py-1 text-xs text-slate-400 hover:text-rose-200 transition-colors"
+              onClick={() => setSyncContext((v) => !v)}
+              className={[
+                "rounded-lg px-2.5 py-1 text-xs border transition-colors",
+                syncContext
+                  ? "border-violet-400/40 bg-violet-500/15 text-violet-200"
+                  : "glass-pill text-slate-400",
+              ].join(" ")}
             >
-              Clear
+              {syncContext ? "Workspace Context: ON" : "Workspace Context: OFF"}
             </button>
-          )}
+
+            {provider === "ollama" && engineStatus.models.length > 0 ? (
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Select local model"
+                className="rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
+              >
+                {engineStatus.models.map((m) => (
+                  <option key={m} value={m} className="bg-[#080B18]">
+                    {m}
+                  </option>
+                ))}
+              </select>
+            ) : provider === "groq" ? (
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Select Groq model"
+                className="rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
+              >
+                <option value="llama-3.3-70b-versatile" className="bg-[#080B18]">
+                  llama-3.3-70b-versatile
+                </option>
+                <option value="llama-3.1-8b-instant" className="bg-[#080B18]">
+                  llama-3.1-8b-instant
+                </option>
+              </select>
+            ) : provider === "gemini" ? (
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Select Gemini model"
+                className="rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
+              >
+                <option value="gemini-2.5-flash" className="bg-[#080B18]">
+                  gemini-2.5-flash
+                </option>
+                <option value="gemini-2.0-flash" className="bg-[#080B18]">
+                  gemini-2.0-flash
+                </option>
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Model name"
+                placeholder="llama3.2"
+                className="w-28 rounded-lg text-xs bg-white/[0.05] border border-white/[0.12] px-2.5 py-1 text-slate-200 focus:outline-none"
+              />
+            )}
+
+            {provider === "ollama" && (
+              <button
+                type="button"
+                onClick={checkEngine}
+                className="rounded-lg glass-pill px-2.5 py-1 text-xs text-slate-300 hover:text-white transition-colors"
+              >
+                Recheck
+              </button>
+            )}
+
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMessages([]);
+                  setStatusNotice(null);
+                }}
+                className="rounded-lg glass-pill px-2.5 py-1 text-xs text-slate-400 hover:text-rose-200 transition-colors"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
+
+        {provider !== "ollama" && showKeyPanel && (
+          <div className="pt-2 border-t border-white/[0.08] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={
+                provider === "groq"
+                  ? "Paste free Groq API key (gsk_...) — stored locally in your browser"
+                  : "Paste free Google AI Studio Gemini API key (AIza...) — stored locally"
+              }
+              className="flex-1 rounded-xl bg-white/[0.04] border border-white/[0.1] px-3.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-300/45"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKeyPanel(false)}
+              className="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white bg-violet-500/70 hover:bg-violet-500 transition-colors"
+            >
+              Done
+            </button>
+          </div>
+        )}
       </div>
 
       <form
@@ -457,7 +599,7 @@ export function NovaAssistant() {
       <div className="space-y-3">
         {messages.length === 0 ? (
           <div className="glass-surface rounded-2xl p-5 text-xs text-slate-400">
-            NOVA AI reads your live LIFE &amp; MINDX workspace and can create tasks or flashcards directly from chat—even when Ollama is offline.
+            NOVA AI reads your live LIFE &amp; MINDX workspace and can create tasks or flashcards directly from chat—using Local Ollama on your PC or Cloud Groq / Gemini on any device.
           </div>
         ) : (
           [...messages].reverse().map((msg) => (
