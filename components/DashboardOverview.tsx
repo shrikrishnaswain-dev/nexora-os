@@ -89,7 +89,8 @@ export function DashboardOverview() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `nexora-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = 
+exora-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setBackupNotice("Backup downloaded successfully.");
@@ -138,7 +139,8 @@ export function DashboardOverview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <Link href="/welcome" className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors">Landing Page</Link>`n          <button
+          <Link href="/welcome" className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors">Landing Page</Link>
+<button
             type="button"
             onClick={handleExportBackup}
             className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
@@ -289,8 +291,8 @@ export function DashboardOverview() {
                   {mod.slug === "nova-ai"
                     ? `${stats.novaMessages} saved messages`
                     : mod.slug === "life"
-                    ? `${stats.pendingTasks} pending Ã‚· ${stats.habitsDone}/${stats.totalHabits} habits`
-                    : `${stats.masteredCards}/${stats.totalCards} mastered Ã‚· ${stats.studyMinutes}m`}
+                    ? `${stats.pendingTasks} pending Ãƒâ€š· ${stats.habitsDone}/${stats.totalHabits} habits`
+                    : `${stats.masteredCards}/${stats.totalCards} mastered Ãƒâ€š· ${stats.studyMinutes}m`}
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-medium text-slate-200 group-hover:text-white transition-colors">
                   Open
