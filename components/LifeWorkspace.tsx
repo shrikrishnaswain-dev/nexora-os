@@ -14,6 +14,7 @@ interface LifeHabit {
   title: string;
   streak: number;
   doneToday: boolean;
+  lastCompletedDate?: string;
 }
 
 interface LifeNote {
@@ -45,6 +46,37 @@ const DEFAULT_STATE: LifeState = {
   goals: [],
 };
 
+function getDateKey(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function normalizeHabitsForToday(habits: LifeHabit[]): LifeHabit[] {
+  const todayKey = getDateKey(0);
+  const yesterdayKey = getDateKey(-1);
+
+  return habits.map((h) => {
+    const lastDate = h.lastCompletedDate;
+    if (lastDate === todayKey) {
+      return { ...h, doneToday: true };
+    }
+    if (!lastDate && h.doneToday) {
+      // Legacy habit checked before date tracking was added
+      return { ...h, doneToday: true, lastCompletedDate: todayKey };
+    }
+    if (lastDate === yesterdayKey) {
+      // Completed yesterday: keep streak alive, reset check-in for today
+      return { ...h, doneToday: false };
+    }
+    // Missed at least one full day: reset streak & check-in
+    return { ...h, doneToday: false, streak: 0 };
+  });
+}
+
 export function LifeWorkspace() {
   const [tab, setTab] = useState<"tasks" | "habits" | "notes" | "goals">("tasks");
   const [state, setState] = useState<LifeState>(DEFAULT_STATE);
@@ -62,9 +94,10 @@ export function LifeWorkspace() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        const rawHabits = Array.isArray(parsed.habits) ? parsed.habits : [];
         setState({
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
-          habits: Array.isArray(parsed.habits) ? parsed.habits : [],
+          habits: normalizeHabitsForToday(rawHabits),
           notes: Array.isArray(parsed.notes) ? parsed.notes : [],
           goals: Array.isArray(parsed.goals) ? parsed.goals : [],
         });
@@ -107,6 +140,25 @@ export function LifeWorkspace() {
       ],
     }));
     setHabitTitle("");
+  }
+
+  function toggleHabit(habit: LifeHabit) {
+    const todayKey = getDateKey(0);
+    const yesterdayKey = getDateKey(-1);
+
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => {
+        if (h.id !== habit.id) return h;
+        const nextDone = !h.doneToday;
+        return {
+          ...h,
+          doneToday: nextDone,
+          streak: nextDone ? h.streak + 1 : Math.max(0, h.streak - 1),
+          lastCompletedDate: nextDone ? todayKey : h.streak > 1 ? yesterdayKey : undefined,
+        };
+      }),
+    }));
   }
 
   function addNote(e: FormEvent) {
@@ -307,7 +359,7 @@ export function LifeWorkspace() {
 
           {state.habits.length === 0 ? (
             <div className="glass-surface rounded-2xl p-5 text-xs text-slate-400">
-              No habits tracked yet. Create a daily habit above.
+              No habits tracked yet. Create a daily habit above—streaks roll over automatically each day.
             </div>
           ) : (
             state.habits.map((habit) => (
@@ -317,25 +369,14 @@ export function LifeWorkspace() {
               >
                 <div>
                   <p className="text-sm font-medium text-white">{habit.title}</p>
-                  <p className="text-[11px] text-slate-400">Streak: {habit.streak} days</p>
+                  <p className="text-[11px] text-slate-400">
+                    Streak: {habit.streak} {habit.streak === 1 ? "day" : "days"}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        habits: prev.habits.map((h) =>
-                          h.id === habit.id
-                            ? {
-                                ...h,
-                                doneToday: !h.doneToday,
-                                streak: !h.doneToday ? h.streak + 1 : Math.max(0, h.streak - 1),
-                              }
-                            : h
-                        ),
-                      }))
-                    }
+                    onClick={() => toggleHabit(habit)}
                     className={[
                       "rounded-xl px-3 py-1.5 text-xs font-medium transition-colors border",
                       habit.doneToday
