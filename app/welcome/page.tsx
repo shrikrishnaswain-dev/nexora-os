@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function WelcomeLandingPage() {
   return (
     <div className="min-h-screen bg-[#080B18] text-[#F8FAFC] relative overflow-hidden">
-      {/* Subtle 8% ambient radial glows per Obsidian Cybernetic OS spec */}
+      {/* Subtle ambient radial glows */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(99,102,241,0.12),transparent_42%),radial-gradient(circle_at_80%_20%,rgba(139,92,246,0.10),transparent_40%),radial-gradient(circle_at_50%_85%,rgba(6,182,212,0.08),transparent_45%)]"
@@ -18,7 +18,7 @@ export default function WelcomeLandingPage() {
           <div>
             <span className="font-semibold tracking-tight text-white">NEXORA OS</span>
             <span className="ml-2 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 px-2 py-0.5 font-mono text-[10px] text-[#A78BFA]">
-              v2.0 LOCAL
+              v2.5 HYBRID
             </span>
           </div>
         </div>
@@ -34,7 +34,7 @@ export default function WelcomeLandingPage() {
             href="#privacy"
             className="hidden sm:inline-block text-xs font-medium text-[#94A3B8] hover:text-white transition-colors"
           >
-            Zero-Cloud Privacy
+            Local-First Privacy
           </a>
           <Link
             href="/"
@@ -50,7 +50,7 @@ export default function WelcomeLandingPage() {
         <section className="text-center max-w-3xl mx-auto space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#8B5CF6]/12 border border-white/10 px-3.5 py-1 text-xs font-medium text-[#A78BFA]">
             <span className="h-2 w-2 rounded-full bg-[#06B6D4] animate-pulse" />
-            <span className="font-mono tracking-wide">LOCAL NEURAL WORKSPACE · ZERO API COST</span>
+            <span className="font-mono tracking-wide">HYBRID NEURAL WORKSPACE · LOCAL + CLOUD AI</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.15] text-[#F8FAFC]">
@@ -61,7 +61,7 @@ export default function WelcomeLandingPage() {
           </h1>
 
           <p className="text-base sm:text-lg text-[#94A3B8] leading-relaxed max-w-2xl mx-auto">
-            NEXORA unifies a local Ollama-powered AI copilot, daily task &amp; habit execution, and active flashcard learning into one private cybernetic command center stored 100% on your machine.
+            NEXORA unifies a hybrid Local Ollama + Cloud Groq/Gemini copilot, daily task &amp; habit execution, and AI-powered active learning into one installable workspace stored privately on your device.
           </p>
 
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
@@ -82,16 +82,16 @@ export default function WelcomeLandingPage() {
           {/* Telemetry Strip */}
           <div className="pt-6 grid grid-cols-3 gap-3 max-w-xl mx-auto">
             <div className="rounded-xl bg-[#12182E]/60 border border-white/[0.08] px-3 py-2.5">
-              <p className="font-mono text-xs text-[#4CD7F6]">100% LOCAL</p>
-              <p className="text-[11px] text-[#94A3B8] mt-0.5">Browser + Ollama</p>
+              <p className="font-mono text-xs text-[#4CD7F6]">HYBRID AI</p>
+              <p className="text-[11px] text-[#94A3B8] mt-0.5">Ollama · Groq · Gemini</p>
             </div>
             <div className="rounded-xl bg-[#12182E]/60 border border-white/[0.08] px-3 py-2.5">
-              <p className="font-mono text-xs text-[#C0C1FF]">0ms CLOUD</p>
-              <p className="text-[11px] text-[#94A3B8] mt-0.5">Offline Ready</p>
+              <p className="font-mono text-xs text-[#C0C1FF]">INSTALLABLE PWA</p>
+              <p className="text-[11px] text-[#94A3B8] mt-0.5">Desktop + Mobile Dock</p>
             </div>
             <div className="rounded-xl bg-[#12182E]/60 border border-white/[0.08] px-3 py-2.5">
               <p className="font-mono text-xs text-[#D0BCFF]">JSON PORTABLE</p>
-              <p className="text-[11px] text-[#94A3B8] mt-0.5">1-Click Backup</p>
+              <p className="text-[11px] text-[#94A3B8] mt-0.5">1-Click Full Backup</p>
             </div>
           </div>
         </section>
@@ -124,7 +124,7 @@ export default function WelcomeLandingPage() {
                 </div>
                 <h3 className="text-lg font-semibold text-white">NOVA AI Assistant</h3>
                 <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  Context-aware local intelligence powered by Ollama (<code className="font-mono text-xs text-[#C0C1FF]">llama3.2</code>). Summarizes pending tasks, quizzes weak flashcards, and drafts daily plans offline.
+                  Context-aware intelligence powered by Local Ollama or Cloud Groq / Gemini. Creates tasks and flashcards directly from chat and prioritizes your daily work.
                 </p>
               </div>
               <Link
@@ -146,7 +146,7 @@ export default function WelcomeLandingPage() {
                 </div>
                 <h3 className="text-lg font-semibold text-white">LIFE Execution</h3>
                 <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  High-clarity daily tasks, habit streaks, scratchpad notes, and milestone progress tracking without bloated cloud sync delays.
+                  High-clarity daily tasks, automatic daily-reset habit streaks, scratchpad notes, and milestone progress tracking with zero cloud sync delays.
                 </p>
               </div>
               <Link
@@ -168,7 +168,7 @@ export default function WelcomeLandingPage() {
                 </div>
                 <h3 className="text-lg font-semibold text-white">MINDX Learning</h3>
                 <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  Active recall flashcards, self-testing practice quizzes, and focused study session logging engineered for exam preparation.
+                  Pomodoro focus timer with auto-logging, 1-click AI flashcard &amp; MCQ generator, active recall review, and 7-day study analytics.
                 </p>
               </div>
               <Link
@@ -191,7 +191,7 @@ export default function WelcomeLandingPage() {
               Sovereign Local-First Storage
             </p>
             <p className="text-xs text-[#94A3B8]">
-              Zero tracking, zero cloud lock-in. All tasks, flashcards, and AI chats stay in your browser with instant JSON backup &amp; restore.
+              Zero tracking, zero cloud lock-in. All tasks, flashcards, API keys, and AI chats stay in your browser with instant JSON backup &amp; restore.
             </p>
           </div>
           <Link

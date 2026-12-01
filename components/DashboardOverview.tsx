@@ -122,6 +122,8 @@ export function DashboardOverview() {
         life: JSON.parse(localStorage.getItem("nexora.life.v1") || "{}"),
         mindx: JSON.parse(localStorage.getItem("nexora.mindx.v1") || "{}"),
         nova: JSON.parse(localStorage.getItem("nexora.nova.chat.v1") || "[]"),
+        profile: JSON.parse(localStorage.getItem("nexora.localProfile.v1") || "null"),
+        engine: JSON.parse(localStorage.getItem("nexora.nova.engine.v1") || "null"),
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
         type: "application/json",
@@ -148,6 +150,11 @@ export function DashboardOverview() {
         if (parsed.life) localStorage.setItem("nexora.life.v1", JSON.stringify(parsed.life));
         if (parsed.mindx) localStorage.setItem("nexora.mindx.v1", JSON.stringify(parsed.mindx));
         if (parsed.nova) localStorage.setItem("nexora.nova.chat.v1", JSON.stringify(parsed.nova));
+        if (parsed.profile) {
+          localStorage.setItem("nexora.localProfile.v1", JSON.stringify(parsed.profile));
+          window.dispatchEvent(new Event("nexora-local-profile-change"));
+        }
+        if (parsed.engine) localStorage.setItem("nexora.nova.engine.v1", JSON.stringify(parsed.engine));
         loadStats();
         setBackupNotice("Workspace restored from backup.");
       } catch {
