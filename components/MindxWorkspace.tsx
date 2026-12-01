@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 interface Flashcard {
@@ -32,6 +30,7 @@ interface MindxState {
 }
 
 const STORAGE_KEY = "nexora.mindx.v1";
+const NOVA_ENGINE_KEY = "nexora.nova.engine.v1";
 
 const DEFAULT_STATE: MindxState = {
   cards: [],
@@ -41,7 +40,9 @@ const DEFAULT_STATE: MindxState = {
 
 function playCompletionChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -57,6 +58,23 @@ function playCompletionChime() {
   } catch {}
 }
 
+function extractJsonArray(rawText: string): unknown[] {
+  const cleaned = rawText
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  const start = cleaned.indexOf("[");
+  const end = cleaned.lastIndexOf("]");
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error("AI did not return a valid JSON array.");
+  }
+  const parsed = JSON.parse(cleaned.slice(start, end + 1));
+  if (!Array.isArray(parsed)) {
+    throw new Error("Expected a JSON array.");
+  }
+  return parsed;
+}
+
 export function MindxWorkspace() {
   const [tab, setTab] = useState<"flashcards" | "quiz" | "sessions">("flashcards");
   const [state, setState] = useState<MindxState>(DEFAULT_STATE);
@@ -69,6 +87,11 @@ export function MindxWorkspace() {
   const [focusTopic, setFocusTopic] = useState("");
   const [timerNotice, setTimerNotice] = useState<string | null>(null);
   const completedRef = useRef(false);
+
+  // AI Study Generator state
+  const [aiTopic, setAiTopic] = useState("");
+  const [aiGenerating, setAiGenerating] = useState<"cards" | "quiz" | null>(null);
+  const [aiNotice, setAiNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Flashcard study & form state
   const [cardIndex, setCardIndex] = useState(0);
@@ -149,6 +172,148 @@ export function MindxWorkspace() {
 
     return () => window.clearInterval(interval);
   }, [timerRunning, presetMins, focusTopic]);
+
+  async function generateStudyContent(mode: "cards" | "quiz") {
+    const topic = aiTopic.trim();
+    if (!topic || aiGenerating) return;
+
+    setAiNotice(null);
+    setAiGenerating(mode);
+
+    let provider = "ollama";
+    let apiKey = "";
+    let model = "llama3.2";
+
+    try {
+      const rawCfg = localStorage.getItem(NOVA_ENGINE_KEY);
+      if (rawCfg) {
+        const cfg = JSON.parse(rawCfg);
+        if (cfg.provider) provider = cfg.provider;
+        if (cfg.apiKey) apiKey = cfg.apiKey;
+        if (cfg.selectedModel) model = cfg.selectedModel;
+      }
+    } catch {}
+
+    const systemPrompt =
+      mode === "cards"
+        ? 'You are a study flashcard generator. Return ONLY a valid JSON array of 5 objects with keys "front" (concise question/concept) and "back" (clear, accurate answer/formula). No markdown, no extra commentary.'
+        : 'You are a practice MCQ generator. Return ONLY a valid JSON array of 4 objects with keys "question" (string), "options" (array of exactly 4 strings), and "correctIndex" (integer 0-3). No markdown, no extra commentary.';
+
+    const userMessage =
+      mode === "cards"
+        ? `Generate 5 high-yield study flashcards on: ${topic}`
+        : `Generate 4 conceptual multiple-choice questions on: ${topic}`;
+
+    try {
+      const res = await fetch("/api/nova", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          apiKey,
+          model,
+          systemPrompt,
+          messages: [{ role: "user", content: userMessage }],
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setAiNotice({
+          type: "err",
+          text:
+            data.offline
+              ? "Local Ollama is offline. Set your free Cloud Groq or Gemini API key in NOVA AI first!"
+              : data.error || "Failed to generate study items.",
+        });
+        return;
+      }
+
+      const items = extractJsonArray(data.reply || "");
+      const deckLabel = topic.length > 32 ? `${topic.slice(0, 32)}...` : topic;
+
+      if (mode === "cards") {
+        const newCards: Flashcard[] = items
+          .map((item, idx) => {
+            const obj = item as { front?: unknown; back?: unknown };
+            const front = typeof obj.front === "string" ? obj.front.trim() : "";
+            const back = typeof obj.back === "string" ? obj.back.trim() : "";
+            if (!front || !back) return null;
+            return {
+              id: `${Date.now()}-${idx}`,
+              deck: deckLabel,
+              front,
+              back,
+              mastered: false,
+            };
+          })
+          .filter((c): c is Flashcard => c !== null);
+
+        if (newCards.length === 0) throw new Error("No valid flashcards parsed.");
+
+        setState((prev) => ({
+          ...prev,
+          cards: [...newCards, ...prev.cards],
+        }));
+        setCardIndex(0);
+        setFlipped(false);
+        setTab("flashcards");
+        setAiTopic("");
+        setAiNotice({
+          type: "ok",
+          text: `Generated ${newCards.length} flashcards for "${deckLabel}"!`,
+        });
+      } else {
+        const newQuestions: QuizQuestion[] = items
+          .map((item, idx) => {
+            const obj = item as {
+              question?: unknown;
+              options?: unknown;
+              correctIndex?: unknown;
+            };
+            const question = typeof obj.question === "string" ? obj.question.trim() : "";
+            const opts = Array.isArray(obj.options)
+              ? obj.options.map((o) => String(o).trim())
+              : [];
+            const correctIndex =
+              typeof obj.correctIndex === "number" &&
+              obj.correctIndex >= 0 &&
+              obj.correctIndex <= 3
+                ? obj.correctIndex
+                : 0;
+            if (!question || opts.length < 4) return null;
+            return {
+              id: `${Date.now()}-q-${idx}`,
+              topic: deckLabel,
+              question,
+              options: [opts[0], opts[1], opts[2], opts[3]] as [string, string, string, string],
+              correctIndex,
+            };
+          })
+          .filter((q): q is QuizQuestion => q !== null);
+
+        if (newQuestions.length === 0) throw new Error("No valid quiz questions parsed.");
+
+        setState((prev) => ({
+          ...prev,
+          questions: [...newQuestions, ...prev.questions],
+        }));
+        setTab("quiz");
+        setAiTopic("");
+        setAiNotice({
+          type: "ok",
+          text: `Generated ${newQuestions.length} practice MCQs for "${deckLabel}"!`,
+        });
+      }
+    } catch (err) {
+      setAiNotice({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not parse AI response. Try again.",
+      });
+    } finally {
+      setAiGenerating(null);
+    }
+  }
 
   function selectPreset(mins: number) {
     setTimerRunning(false);
@@ -369,6 +534,52 @@ export function MindxWorkspace() {
         </div>
       </div>
 
+      {/* AI Deck & Quiz Generator */}
+      <div className="glass-surface rounded-2xl p-4 space-y-3 border border-violet-400/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-violet-200">
+            AI Study Generator (Uses your NOVA AI Engine)
+          </p>
+          {aiNotice && (
+            <span
+              className={`text-xs font-medium ${
+                aiNotice.type === "ok" ? "text-emerald-300" : "text-rose-300"
+              }`}
+            >
+              {aiNotice.text}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={aiTopic}
+            onChange={(e) => setAiTopic(e.target.value)}
+            placeholder="Enter a topic or paste notes (e.g. Rotational Motion, Electrochemistry)..."
+            className="flex-1 rounded-xl bg-white/[0.04] border border-white/[0.1] px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-300/45"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!aiTopic.trim() || aiGenerating !== null}
+              onClick={() => generateStudyContent("cards")}
+              className="rounded-xl px-3.5 py-2 text-xs font-medium text-white bg-violet-500/75 hover:bg-violet-500 disabled:opacity-50 transition-colors border border-white/15"
+            >
+              {aiGenerating === "cards" ? "Generating..." : "+ 5 AI Flashcards"}
+            </button>
+            <button
+              type="button"
+              disabled={!aiTopic.trim() || aiGenerating !== null}
+              onClick={() => generateStudyContent("quiz")}
+              className="rounded-xl px-3.5 py-2 text-xs font-medium text-sky-200 bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-50 transition-colors border border-sky-400/30"
+            >
+              {aiGenerating === "quiz" ? "Generating..." : "+ 4 AI MCQs"}
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -482,7 +693,7 @@ export function MindxWorkspace() {
             </div>
           ) : (
             <div className="glass-surface rounded-2xl p-5 text-xs text-slate-400">
-              No flashcards yet. Create your first study card below.
+              No flashcards yet. Generate 5 flashcards with AI above or create your first card below.
             </div>
           )}
 
@@ -523,7 +734,7 @@ export function MindxWorkspace() {
         <div className="space-y-4">
           {state.questions.length === 0 ? (
             <div className="glass-surface rounded-2xl p-5 text-xs text-slate-400">
-              No practice questions yet. Add an MCQ question below to test yourself.
+              No practice questions yet. Click "+ 4 AI MCQs" above or add a question manually below.
             </div>
           ) : (
             <div className="space-y-3">
