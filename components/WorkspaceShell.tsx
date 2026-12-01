@@ -410,13 +410,52 @@ function ShellInner({ children }: { children: ReactNode }) {
         </header>
 
         {/* Smooth Page Transition Container */}
-        <main className="flex-1 md:overflow-y-auto px-4 sm:px-8 py-7">
+        <main className="flex-1 md:overflow-y-auto px-4 sm:px-8 pt-7 pb-24 md:pb-7">
           <div className="max-w-5xl w-full mx-auto">
             <div key={pathname} className="page-enter">
               {children}
             </div>
           </div>
         </main>
+
+        {/* Mobile Bottom Navigation Dock */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#080B18]/92 backdrop-blur-xl px-2 py-1.5"
+        >
+          <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+            <Link
+              href="/"
+              className={[
+                "flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors",
+                pathname === "/"
+                  ? "bg-white/[0.09] text-sky-300"
+                  : "text-slate-400 hover:text-white",
+              ].join(" ")}
+            >
+              <HomeGridIcon className="h-4 w-4" />
+              <span>Overview</span>
+            </Link>
+            {NEXORA_MODULES.map((mod) => {
+              const isActive = pathname === `/modules/${mod.slug}`;
+              return (
+                <Link
+                  key={mod.slug}
+                  href={`/modules/${mod.slug}`}
+                  className={[
+                    "flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors",
+                    isActive
+                      ? "bg-white/[0.09] text-white"
+                      : "text-slate-400 hover:text-white",
+                  ].join(" ")}
+                >
+                  <ModuleIcon slug={mod.slug} className={`h-4 w-4 ${isActive ? mod.iconColor : ""}`} />
+                  <span className="truncate">{mod.name}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
 
       {/* Lightweight Preferences / Editable Local Profile Modal */}
