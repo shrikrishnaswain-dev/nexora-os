@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ArrowRightIcon, ModuleIcon } from "@/components/Icons";
+import { PwaManager } from "@/components/PwaManager";
 import {
   DEFAULT_LOCAL_PROFILE,
   useWorkspace,
@@ -188,6 +189,7 @@ export function DashboardOverview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <PwaManager />
           <Link
             href="/welcome"
             className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors"
