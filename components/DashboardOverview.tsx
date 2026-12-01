@@ -9,6 +9,13 @@ import {
 } from "@/components/WorkspaceContext";
 import { filterModules } from "@/lib/modules";
 
+interface DayActivity {
+  key: string;
+  label: string;
+  minutes: number;
+  isToday: boolean;
+}
+
 interface LiveStats {
   pendingTasks: number;
   totalTasks: number;
@@ -18,6 +25,37 @@ interface LiveStats {
   totalCards: number;
   studyMinutes: number;
   novaMessages: number;
+  last7Days: DayActivity[];
+}
+
+function buildLast7Days(sessions: { minutes?: number; date?: string }[]): DayActivity[] {
+  const days: DayActivity[] = [];
+  const now = new Date();
+
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - offset);
+    const localStr = d.toLocaleDateString();
+    const isoStr = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString(undefined, { weekday: "short" });
+
+    const minutes = sessions.reduce((acc, s) => {
+      const sDate = (s.date || "").trim();
+      if (sDate === localStr || sDate === isoStr) {
+        return acc + (s.minutes || 0);
+      }
+      return acc;
+    }, 0);
+
+    days.push({
+      key: isoStr,
+      label,
+      minutes,
+      isToday: offset === 0,
+    });
+  }
+
+  return days;
 }
 
 export function DashboardOverview() {
@@ -40,6 +78,7 @@ export function DashboardOverview() {
     totalCards: 0,
     studyMinutes: 0,
     novaMessages: 0,
+    last7Days: buildLast7Days([]),
   });
 
   function loadStats() {
@@ -66,6 +105,7 @@ export function DashboardOverview() {
         totalCards: cards.length,
         studyMinutes: sessions.reduce((acc: number, s: { minutes?: number }) => acc + (s.minutes || 0), 0),
         novaMessages: Array.isArray(nova) ? nova.length : 0,
+        last7Days: buildLast7Days(sessions),
       });
     } catch {}
   }
@@ -118,6 +158,9 @@ export function DashboardOverview() {
     e.target.value = "";
   }
 
+  const maxDayMins = Math.max(60, ...stats.last7Days.map((d) => d.minutes));
+  const weeklyTotalMins = stats.last7Days.reduce((acc, d) => acc + d.minutes, 0);
+
   return (
     <div className="space-y-7">
       {/* Calm Welcome Section */}
@@ -138,7 +181,13 @@ export function DashboardOverview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <Link href="/welcome" className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors">Landing Page</Link>`n          <button
+          <Link
+            href="/welcome"
+            className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-violet-200 hover:text-white transition-colors"
+          >
+            Landing Page
+          </Link>
+          <button
             type="button"
             onClick={handleExportBackup}
             className="rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
@@ -159,7 +208,8 @@ export function DashboardOverview() {
             onChange={handleImportBackup}
             className="hidden"
           />
-          {isFiltering && (<button
+          {isFiltering && (
+            <button
               type="button"
               onClick={() => setSearchQuery("")}
               className="rounded-full px-3 py-1.5 text-xs font-medium text-sky-200 bg-sky-400/15 border border-sky-300/25 hover:bg-sky-400/25 transition-colors"
@@ -219,6 +269,58 @@ export function DashboardOverview() {
             <span className="text-xs font-normal text-slate-500"> min</span>
           </p>
         </Link>
+      </section>
+
+      {/* 7-Day Study Momentum Chart */}
+      <section
+        aria-label="7-day study momentum"
+        className="glass-surface rounded-2xl p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white">7-Day Study Momentum</h2>
+            <p className="text-xs text-slate-400">
+              Daily focus minutes logged from MINDX Pomodoro &amp; Study Log
+            </p>
+          </div>
+          <span className="rounded-full glass-pill px-3 py-1 text-xs font-medium text-sky-300">
+            {weeklyTotalMins} min this week
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-2 sm:gap-3 items-end h-28 pt-3">
+          {stats.last7Days.map((day) => {
+            const pct = day.minutes > 0 ? Math.max(14, Math.round((day.minutes / maxDayMins) * 100)) : 6;
+            return (
+              <div key={day.key} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                <span className="text-[10px] font-mono text-slate-400">
+                  {day.minutes > 0 ? `${day.minutes}m` : ""}
+                </span>
+                <div className="w-full max-w-[36px] h-16 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-end overflow-hidden p-0.5">
+                  <div
+                    style={{ height: `${pct}%` }}
+                    className={[
+                      "w-full rounded-lg transition-all duration-500",
+                      day.minutes > 0
+                        ? day.isToday
+                          ? "bg-gradient-to-t from-indigo-500 to-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.4)]"
+                          : "bg-gradient-to-t from-violet-500/70 to-indigo-400/80"
+                        : "bg-white/[0.06]",
+                    ].join(" ")}
+                  />
+                </div>
+                <span
+                  className={[
+                    "text-[11px] font-medium",
+                    day.isToday ? "text-sky-300" : "text-slate-400",
+                  ].join(" ")}
+                >
+                  {day.isToday ? "Today" : day.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Consistent Two-Column Desktop Grid of Glass Module Cards */}
@@ -307,7 +409,8 @@ export function DashboardOverview() {
           <p className="text-sm text-slate-400">
             Try searching for NOVA AI, LIFE, or MINDX.
           </p>
-          <div className="pt-1"><button
+          <div className="pt-1">
+            <button
               type="button"
               onClick={() => setSearchQuery("")}
               className="rounded-full px-4 py-2 text-xs font-medium glass-pill text-white hover:bg-white/[0.1] transition-colors"
