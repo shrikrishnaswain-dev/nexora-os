@@ -79,7 +79,7 @@ export function DashboardOverview() {
     totalCards: 0,
     studyMinutes: 0,
     novaMessages: 0,
-    last7Days: buildLast7Days([]),
+    last7Days: [],
   });
 
   function loadStats() {
